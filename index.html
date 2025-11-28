@@ -1,0 +1,633 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#2c3e50">
+    <title>Karta Pracy PWA</title>
+    <link rel="manifest" href="manifest.json">
+    <style>
+        :root {
+            --bg-color: #f4f7f6;
+            --header-bg: #2c3e50;
+            --accent-color: #3498db;
+            --text-color: #333;
+            --border-color: #ddd;
+            --weekend-bg: #e8f4fc;
+            --holiday-bg: #ffe6e6;
+            --weekend-text: #2980b9;
+            --holiday-text: #c0392b;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--bg-color);
+            margin: 0;
+            padding: 0;
+            color: var(--text-color);
+            padding-bottom: 80px; /* Miejsce na przycisk zapisu */
+        }
+
+        /* App Bar */
+        .app-bar {
+            background-color: var(--header-bg);
+            color: white;
+            padding: 15px;
+            text-align: center;
+            font-weight: bold;
+            font-size: 1.1em;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .status-indicator {
+            font-size: 0.7em;
+            background: rgba(255,255,255,0.2);
+            padding: 2px 8px;
+            border-radius: 10px;
+            display: none; /* Domyślnie ukryte */
+        }
+
+        .container {
+            padding: 10px;
+            max-width: 800px;
+            margin: 0 auto;
+        }
+
+        /* Form Controls */
+        .controls-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            background: white;
+            padding: 15px;
+            border-radius: 8px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+            margin-bottom: 10px;
+        }
+
+        .full-width { grid-column: 1 / -1; }
+
+        label {
+            font-size: 0.75em;
+            color: #7f8c8d;
+            margin-bottom: 4px;
+            display: block;
+            font-weight: 600;
+            text-transform: uppercase;
+        }
+
+        select, input {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            font-size: 16px;
+            background: #fff;
+            box-sizing: border-box;
+        }
+
+        /* Worker Management */
+        .worker-row { display: flex; gap: 5px; }
+        .btn-icon {
+            width: 40px; border: none; border-radius: 6px; color: white;
+            font-size: 1.2em; cursor: pointer; display: flex; align-items: center; justify-content: center;
+        }
+        .btn-add { background-color: #27ae60; }
+        .btn-del { background-color: #c0392b; }
+
+        /* Table */
+        .table-container {
+            background: white;
+            border-radius: 8px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+            overflow-x: auto;
+        }
+
+        table {
+            width: 100%;
+            min-width: 600px;
+            border-collapse: collapse;
+            font-size: 13px;
+        }
+
+        th {
+            background-color: #ecf0f1;
+            color: #2c3e50;
+            padding: 10px 5px;
+            font-weight: 600;
+            border-bottom: 2px solid var(--border-color);
+            text-align: center;
+        }
+
+        td {
+            border-bottom: 1px solid var(--border-color);
+            border-right: 1px solid #f0f0f0;
+            padding: 5px;
+            text-align: center;
+            height: 40px;
+        }
+
+        /* Date Cell */
+        .date-cell {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            line-height: 1.1;
+        }
+        .day-num { font-size: 1.1em; font-weight: bold; }
+        .day-name { font-size: 0.75em; text-transform: uppercase; color: #7f8c8d; }
+
+        /* Logic Colors */
+        .row-weekend { background-color: var(--weekend-bg); }
+        .row-weekend .day-name, .row-weekend .day-num { color: var(--weekend-text); }
+        .row-holiday { background-color: var(--holiday-bg); }
+        .row-holiday .day-name, .row-holiday .day-num { color: var(--holiday-text); }
+        .holiday-name { font-size: 0.65em; color: var(--holiday-text); margin-top: 2px; }
+
+        /* Inputs in table */
+        td[contenteditable="true"] {
+            outline: none;
+            transition: background 0.2s;
+        }
+        td[contenteditable="true"]:focus {
+            background-color: #e8f0fe;
+            box-shadow: inset 0 0 0 2px var(--accent-color);
+        }
+
+        /* Floating Action Button (Save) */
+        .fab-save {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            background-color: var(--accent-color);
+            color: white;
+            width: 60px;
+            height: 60px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+            border: none;
+            cursor: pointer;
+            z-index: 1000;
+        }
+        .fab-save:active { transform: scale(0.95); }
+
+        /* Summary Footer */
+        .footer-stats {
+            margin-top: 20px;
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            gap: 10px;
+            padding-bottom: 20px;
+        }
+        .stat-card {
+            background: white;
+            padding: 10px;
+            border-radius: 8px;
+            text-align: center;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+        .stat-label { font-size: 0.7em; color: #7f8c8d; display: block; margin-bottom: 4px; }
+        .stat-value { font-size: 1.2em; font-weight: bold; color: #2c3e50; }
+
+        @media print {
+            .app-bar, .fab-save, .worker-control button, .status-indicator { display: none; }
+            body { background: white; padding: 0; }
+            .container { max-width: 100%; box-shadow: none; margin: 0; padding: 0; }
+            .table-container { box-shadow: none; overflow: visible; }
+            input, select { border: none; appearance: none; padding: 0; font-weight: bold; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="app-bar">
+    <span>Karta Pracy</span>
+    <span id="statusBadge" class="status-indicator">Wczytano zapis</span>
+    <button onclick="window.print()" style="background:transparent; border:none; color:white; font-size:1.2em;">🖨️</button>
+</div>
+
+<div class="container">
+    <div class="controls-grid">
+        <!-- ROK -->
+        <div>
+            <label>Rok</label>
+            <input type="number" id="yearInput" value="2024" min="2000" max="2100">
+        </div>
+        <!-- MIESIĄC -->
+        <div>
+            <label>Miesiąc</label>
+            <select id="monthInput">
+                <option value="0">Styczeń</option>
+                <option value="1">Luty</option>
+                <option value="2">Marzec</option>
+                <option value="3">Kwiecień</option>
+                <option value="4">Maj</option>
+                <option value="5">Czerwiec</option>
+                <option value="6">Lipiec</option>
+                <option value="7">Sierpień</option>
+                <option value="8">Wrzesień</option>
+                <option value="9">Październik</option>
+                <option value="10">Listopad</option>
+                <option value="11">Grudzień</option>
+            </select>
+        </div>
+        
+        <!-- PRACOWNIK -->
+        <div class="full-width">
+            <label>Pracownik</label>
+            <div class="worker-row">
+                <select id="workerSelect"></select>
+                <button class="btn-icon btn-add" onclick="addWorker()">+</button>
+                <button class="btn-icon btn-del" onclick="deleteWorker()">-</button>
+            </div>
+        </div>
+        <!-- STANOWISKO -->
+        <div class="full-width">
+            <label>Stanowisko</label>
+            <input type="text" id="workerRole" placeholder="Np. Kierowca">
+        </div>
+    </div>
+
+    <!-- TABELA -->
+    <div class="table-container">
+        <table id="workTable">
+            <thead>
+                <tr>
+                    <th style="width: 12%">Data</th>
+                    <th style="width: 38%">Miejscowość</th>
+                    <th style="width: 20%">Godz.<br><small>(od-do)</small></th>
+                    <th style="width: 15%">50%</th>
+                    <th style="width: 15%">100%</th>
+                </tr>
+            </thead>
+            <tbody id="tableBody"></tbody>
+        </table>
+    </div>
+
+    <!-- PODSUMOWANIE -->
+    <div class="footer-stats">
+        <div class="stat-card">
+            <span class="stat-label">RAZEM</span>
+            <span class="stat-value" id="totalAll">0</span>
+        </div>
+        <div class="stat-card">
+            <span class="stat-label">NORMALNE</span>
+            <span class="stat-value" id="totalNorm">0</span>
+        </div>
+        <div class="stat-card">
+            <span class="stat-label">NADGODZ.</span>
+            <span class="stat-value" id="totalOver">0</span>
+        </div>
+    </div>
+</div>
+
+<!-- Przycisk ZAPISZ -->
+<button class="fab-save" onclick="manualSave()">💾</button>
+
+<script>
+    // --- KONFIGURACJA ---
+    const yearInput = document.getElementById('yearInput');
+    const monthInput = document.getElementById('monthInput');
+    const workerSelect = document.getElementById('workerSelect');
+    const workerRole = document.getElementById('workerRole');
+    const tableBody = document.getElementById('tableBody');
+    const statusBadge = document.getElementById('statusBadge');
+    
+    // Sumy
+    const totalAllEl = document.getElementById('totalAll');
+    const totalNormEl = document.getElementById('totalNorm');
+    const totalOverEl = document.getElementById('totalOver');
+
+    // Święta i Dni
+    const fixedHolidays = {
+        '01-01': 'Nowy Rok', '01-06': 'Trzech Króli', '05-01': 'Święto Pracy',
+        '05-03': '3 Maja', '08-15': 'Wniebowzięcie', '11-01': 'Wszystkich Św.',
+        '11-11': 'Niepodległość', '12-25': 'Boże Nar. 1', '12-26': 'Boże Nar. 2'
+    };
+    const dayShortNames = ["Nd", "Pn", "Wt", "Śr", "Cz", "Pt", "Sb"];
+
+    // --- SERVICE WORKER REGISTRATION ---
+    if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+            navigator.serviceWorker.register('./sw.js')
+                .then(() => console.log('Service Worker Registered'))
+                .catch(err => console.log('Service Worker Failed', err));
+        });
+    }
+
+    // --- FUNKCJE POMOCNICZE ---
+    function getEasterDate(year) {
+        const a = year % 19; const b = Math.floor(year / 100); const c = year % 100;
+        const d = Math.floor(b / 4); const e = b % 4; const f = Math.floor((b + 8) / 25);
+        const g = Math.floor((b - f + 1) / 3); const h = (19 * a + b - d - g + 15) % 30;
+        const i = Math.floor(c / 4); const k = c % 4; const l = (32 + 2 * e + 2 * i - h - k) % 7;
+        const m = Math.floor((a + 11 * h + 22 * l) / 451); const p = (h + l - 7 * m + 114);
+        return new Date(year, Math.floor(p / 31) - 1, (p % 31) + 1);
+    }
+
+    function getHolidayName(date) {
+        const d = String(date.getDate()).padStart(2, '0');
+        const m = String(date.getMonth() + 1).padStart(2, '0');
+        if (fixedHolidays[`${m}-${d}`]) return fixedHolidays[`${m}-${d}`];
+        const easter = getEasterDate(date.getFullYear());
+        if (date.getTime() === easter.getTime()) return "Wielkanoc";
+        const em = new Date(easter); em.setDate(easter.getDate() + 1);
+        if (date.getTime() === em.getTime()) return "Pon. Wielkanocny";
+        const cc = new Date(easter); cc.setDate(easter.getDate() + 60);
+        if (date.getTime() === cc.getTime()) return "Boże Ciało";
+        return null;
+    }
+
+    function parseTime(str) {
+        if (!str) return 0;
+        str = str.trim().replace(',', '.');
+        if (str.includes(':')) {
+            const parts = str.split(':');
+            return parseInt(parts[0]) + (parseInt(parts[1]) / 60);
+        }
+        return parseFloat(str);
+    }
+
+    function formatNum(num) { return Number.isInteger(num) ? num : num.toFixed(1); }
+
+    // --- LOGIKA GODZIN ---
+    function analyzeWorkHours(str) {
+        if (!str) return { total: 0, dayHours: 0, nightHours: 0 };
+        let s = 0, e = 0;
+        if (str.includes('-')) {
+            const parts = str.split('-');
+            s = parseTime(parts[0]); e = parseTime(parts[1]);
+        } else {
+             const val = parseFloat(str.replace(',', '.'));
+             if (!isNaN(val)) return { total: val, dayHours: val, nightHours: 0 };
+             return { total: 0, dayHours: 0, nightHours: 0 };
+        }
+        if (isNaN(s) || isNaN(e)) return { total: 0, dayHours: 0, nightHours: 0 };
+        if (e < s) e += 24; 
+        const total = e - s;
+        if (total <= 0) return { total: 0, dayHours: 0, nightHours: 0 };
+        const dayRegions = [[7, 21], [31, 45]];
+        let dayHours = 0;
+        dayRegions.forEach(region => {
+            dayHours += Math.max(0, Math.min(e, region[1]) - Math.max(s, region[0]));
+        });
+        const nightHours = total - dayHours;
+        return { total, dayHours, nightHours };
+    }
+
+    function updateRowLogic(row, isWeekend, isHoliday) {
+        const hoursCell = row.cells[2];
+        const cell50 = row.cells[3];
+        const cell100 = row.cells[4];
+        const rangeStr = hoursCell.innerText.trim();
+        const workData = analyzeWorkHours(rangeStr);
+
+        if (rangeStr === "") {
+             if(!cell50.dataset.manual) cell50.innerText = "";
+             if(!cell100.dataset.manual) cell100.innerText = "";
+             calculateTotals();
+             return;
+        }
+
+        if (isWeekend || isHoliday) {
+            cell100.innerText = formatNum(workData.total);
+            cell50.innerText = ""; 
+        } else {
+            const standardLimit = 8;
+            let dayOvertime = 0;
+            if (workData.dayHours > standardLimit) {
+                dayOvertime = workData.dayHours - standardLimit;
+            }
+            const val50 = dayOvertime + workData.nightHours;
+            cell50.innerText = val50 > 0 ? formatNum(val50) : "";
+            cell100.innerText = "";
+        }
+        calculateTotals();
+    }
+
+    function calculateTotals() {
+        let tNorm = 0, t50 = 0, t100 = 0;
+        const rows = tableBody.querySelectorAll('tr');
+        rows.forEach(row => {
+            const isWeekend = row.classList.contains('row-weekend');
+            const isHoliday = row.classList.contains('row-holiday');
+            const isFree = isWeekend || isHoliday;
+            
+            const rangeStr = row.cells[2].innerText.trim();
+            const workData = analyzeWorkHours(rangeStr);
+            const v50 = parseFloat(row.cells[3].innerText.replace(',', '.')) || 0;
+            const v100 = parseFloat(row.cells[4].innerText.replace(',', '.')) || 0;
+
+            if (isFree) {
+                t50 += v50; t100 += v100;
+            } else {
+                let norm = workData.total - (v50 + v100);
+                if (norm < 0) norm = 0;
+                tNorm += norm; t50 += v50; t100 += v100;
+            }
+        });
+
+        totalNormEl.innerText = formatNum(tNorm);
+        totalOverEl.innerText = formatNum(t50 + t100);
+        totalAllEl.innerText = formatNum(tNorm + t50 + t100);
+    }
+
+    // --- SYSTEM ZAPISU I WCZYTYWANIA (AUTOMAT) ---
+    function getStorageKey(year, month, name) {
+        const cleanName = (name || "Anonim").replace(/\s+/g, '_');
+        return `DB_${year}_${month}_${cleanName}`;
+    }
+
+    function manualSave() {
+        const year = yearInput.value;
+        const month = monthInput.value;
+        const name = workerSelect.value;
+        
+        const rowsData = [];
+        tableBody.querySelectorAll('tr').forEach(row => {
+            rowsData.push({
+                place: row.cells[1].innerText,
+                hours: row.cells[2].innerText,
+                v50: row.cells[3].innerText,
+                v100: row.cells[4].innerText
+            });
+        });
+
+        const data = {
+            role: workerRole.value,
+            rows: rowsData,
+            savedAt: new Date().getTime()
+        };
+
+        localStorage.setItem(getStorageKey(year, month, name), JSON.stringify(data));
+        
+        // Efekt wizualny
+        const btn = document.querySelector('.fab-save');
+        btn.innerHTML = "✔️";
+        setTimeout(() => btn.innerHTML = "💾", 1500);
+        statusBadge.style.display = "block";
+        statusBadge.innerText = "Zapisano!";
+    }
+
+    function tryAutoLoad() {
+        const year = yearInput.value;
+        const month = monthInput.value;
+        const name = workerSelect.value;
+        const key = getStorageKey(year, month, name);
+        
+        const stored = localStorage.getItem(key);
+        
+        generateTableStructure(); // Najpierw czyścimy tabelę
+
+        if (stored) {
+            const data = JSON.parse(stored);
+            workerRole.value = data.role || "";
+            
+            const rows = tableBody.querySelectorAll('tr');
+            if (data.rows && data.rows.length === rows.length) {
+                rows.forEach((row, idx) => {
+                    row.cells[1].innerText = data.rows[idx].place;
+                    row.cells[2].innerText = data.rows[idx].hours;
+                    row.cells[3].innerText = data.rows[idx].v50;
+                    row.cells[4].innerText = data.rows[idx].v100;
+                });
+            }
+            calculateTotals();
+            statusBadge.style.display = "block";
+            statusBadge.innerText = "Wczytano z pamięci";
+            statusBadge.style.background = "rgba(46, 204, 113, 0.3)";
+        } else {
+            workerRole.value = "";
+            calculateTotals();
+            statusBadge.style.display = "none";
+        }
+    }
+
+    // --- PRACOWNICY ---
+    function initWorkers() {
+        let list = JSON.parse(localStorage.getItem('WORKERS')) || ["Pracownik 1"];
+        updateWorkerSelect(list);
+    }
+
+    function updateWorkerSelect(list) {
+        const current = workerSelect.value;
+        workerSelect.innerHTML = '';
+        list.forEach(w => {
+            const opt = document.createElement('option');
+            opt.value = w; opt.text = w;
+            workerSelect.appendChild(opt);
+        });
+        if (list.includes(current)) workerSelect.value = current;
+        else workerSelect.value = list[0];
+    }
+
+    function addWorker() {
+        const name = prompt("Podaj nazwisko:");
+        if(name) {
+            let list = JSON.parse(localStorage.getItem('WORKERS')) || [];
+            if(!list.includes(name)) {
+                list.push(name);
+                localStorage.setItem('WORKERS', JSON.stringify(list));
+                updateWorkerSelect(list);
+                workerSelect.value = name;
+                tryAutoLoad(); // Wczytaj dane dla nowego (będą puste)
+            }
+        }
+    }
+
+    function deleteWorker() {
+        const name = workerSelect.value;
+        if(confirm(`Usunąć pracownika ${name}?`)) {
+            let list = JSON.parse(localStorage.getItem('WORKERS')) || [];
+            list = list.filter(w => w !== name);
+            if(list.length === 0) list = ["Pracownik 1"];
+            localStorage.setItem('WORKERS', JSON.stringify(list));
+            updateWorkerSelect(list);
+            tryAutoLoad();
+        }
+    }
+
+    // --- GENEROWANIE TABELI (STRUKTURA) ---
+    function generateTableStructure() {
+        const year = parseInt(yearInput.value);
+        const month = parseInt(monthInput.value);
+        tableBody.innerHTML = '';
+        
+        const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+        for (let i = 1; i <= daysInMonth; i++) {
+            const date = new Date(year, month, i);
+            const dayOfWeek = date.getDay();
+            const dateStr = String(i).padStart(2,'0');
+            const dayName = dayShortNames[dayOfWeek];
+            const holiday = getHolidayName(date);
+            const isWkd = (dayOfWeek === 0 || dayOfWeek === 6);
+            const isHol = (holiday !== null);
+
+            const tr = document.createElement('tr');
+            if (isHol) tr.classList.add('row-holiday');
+            else if (isWkd) tr.classList.add('row-weekend');
+
+            // 1. Data
+            const tdDate = document.createElement('td');
+            tdDate.className = 'date-cell';
+            tdDate.innerHTML = `
+                <div class="day-num">${dateStr}</div>
+                <div class="day-name">${dayName}</div>
+                ${isHol ? `<div class="holiday-name">${holiday}</div>` : ''}
+            `;
+            tr.appendChild(tdDate);
+
+            // 2. Miejscowość
+            const tdPlace = document.createElement('td');
+            tdPlace.contentEditable = "true";
+            tr.appendChild(tdPlace);
+
+            // 3. Godziny
+            const tdHours = document.createElement('td');
+            tdHours.contentEditable = "true";
+            tdHours.addEventListener('blur', () => updateRowLogic(tr, isWkd, isHol));
+            tr.appendChild(tdHours);
+
+            // 4. 50%
+            const td50 = document.createElement('td');
+            td50.contentEditable = "true";
+            td50.addEventListener('blur', calculateTotals);
+            tr.appendChild(td50);
+
+            // 5. 100%
+            const td100 = document.createElement('td');
+            td100.contentEditable = "true";
+            td100.addEventListener('blur', calculateTotals);
+            tr.appendChild(td100);
+
+            tableBody.appendChild(tr);
+        }
+    }
+
+    // --- LISTENERY ---
+    yearInput.addEventListener('change', tryAutoLoad);
+    monthInput.addEventListener('change', tryAutoLoad);
+    workerSelect.addEventListener('change', tryAutoLoad);
+
+    // --- START ---
+    initWorkers();
+    const now = new Date();
+    yearInput.value = now.getFullYear();
+    monthInput.value = now.getMonth();
+    tryAutoLoad(); // Startowa inicjalizacja
+
+</script>
+</body>
+</html>
